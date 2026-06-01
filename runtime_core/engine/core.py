@@ -4,6 +4,12 @@ from typing import Any, Dict, List, Optional
 from dataclasses import dataclass, field
 from datetime import datetime
 
+from runtime_core.security.sql_scanner import (
+    PromptSQLScanner,
+    SQLScannerConfig,
+    SQLSecurityException,
+)
+
 
 @dataclass
 class TaskDefinition:
@@ -29,10 +35,15 @@ class ExecutionContext:
 class RuntimeEngine:
     """Main engine for executing business workflows and tasks."""
 
-    def __init__(self, config: Optional[Dict[str, Any]] = None):
+    def __init__(
+        self,
+        config: Optional[Dict[str, Any]] = None,
+        scanner_config: Optional[SQLScannerConfig] = None,
+    ):
         self.config = config or {}
         self._tasks: Dict[str, TaskDefinition] = {}
         self._executors: Dict[str, Any] = {}
+        self._scanner = PromptSQLScanner(scanner_config or SQLScannerConfig())
 
     def register_task(self, task: TaskDefinition) -> None:
         """Register a task definition with the engine."""
@@ -49,6 +60,12 @@ class RuntimeEngine:
         input_data: Dict[str, Any]
     ) -> Dict[str, Any]:
         """Execute a workflow consisting of multiple tasks."""
+        
+        # Scan input_data for SQL injection attempts
+        prompt_text = str(input_data.get("prompt", ""))
+        if prompt_text:
+            self._scanner.scan_or_raise(prompt_text)
+        
         context = ExecutionContext(
             execution_id=f"exec_{workflow_id}_{datetime.utcnow().timestamp()}",
             workflow_id=workflow_id,
